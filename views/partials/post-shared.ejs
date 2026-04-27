@@ -1,23 +1,28 @@
-<div class="post-shared">
-    <div class="personal-info">
-        <p><strong>First Name: </strong><%= post.firstName %></p>
-        <p><strong>Last Name: </strong><%= post.lastName %></p>
-        <p><strong>Username: </strong><%= post.userName %></p>
+<div class="post-card resizable draggable" data-post-id="<%= post.id %>">
+    <div class="card-header">
+        <div class="user-info">
+            <div class="user-avatar"><%= post.firstName.charAt(0) %><%= post.lastName.charAt(0) %></div>
+            <div class="user-details">
+                <span class="user-name"><%= post.firstName %> <%= post.lastName %></span>
+                <span class="user-username">@<%= post.userName %></span>
+            </div>
+        </div>
+        <div class="resize-handle"></div>
     </div>
-    <div class="message-box">
-        <p><%= post.msg %></p>
+    <div class="card-content">
+        <p class="message-text"><%= post.msg %></p>
     </div>
-    <div class="timestamp-box">
-        <p><strong>Posted at: </strong><%= post.timestamp %></p>
-    </div>
-    <div class="btn-box">
-        <form action="/delete" method="POST" style="display: inline;">
-            <input type="hidden" name="id" value="<%= post.id %>">
-            <button type="submit">Delete</button>
-        </form>
-        <form action="/edit" method="GET" style="display: inline;">
-            <input type="hidden" name="id" value="<%= post.id %>">
-            <button type="submit">Edit</button>
-        </form>        
+    <div class="card-footer">
+        <span class="timestamp"><%= post.timestamp %></span>
+        <div class="card-actions">
+            <form action="/delete" method="POST" style="display: inline;">
+                <input type="hidden" name="id" value="<%= post.id %>">
+                <button type="submit" class="action-btn delete-btn">删除</button>
+            </form>
+            <form action="/edit" method="GET" style="display: inline;">
+                <input type="hidden" name="id" value="<%= post.id %>">
+                <button type="submit" class="action-btn edit-btn">编辑</button>
+            </form>        
+        </div>
     </div>
 </div>

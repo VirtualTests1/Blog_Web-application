@@ -1,6 +1,11 @@
 <%- include("partials/header.ejs") %>
         <%- include("partials/post-form.ejs") %>
-        <% posts.forEach(post => { %>
-            <%- include("partials/post-shared.ejs", {post: post}) %>
-        <% }) %>
+        <div class="masonry-container" id="posts-container">
+            <% posts.forEach((post, index) => { %>
+                <div class="masonry-item">
+                    <%- include("partials/post-shared.ejs", {post: post, index: index}) %>
+                </div>
+            <% }) %>
+        </div>
+        <script src="scripts/main.js"></script>
 <%- include("partials/footer.ejs") %>

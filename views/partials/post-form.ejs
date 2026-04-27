@@ -1,25 +1,37 @@
-<div class="post-form">
+<div id="form-container" class="form-container resizable draggable">
+    <div class="form-header">
+        <span>发布新内容</span>
+        <div class="resize-handle"></div>
+    </div>
     <form action="/submit" method="post">
-        <div class="personal-info">
-            <div class="info">
-                <label for="fName">First Name:</label>
-                <input type="text" name="fName" required/>
+        <div class="personal-info collapsed" id="personal-info-section">
+            <div class="section-toggle" id="toggle-personal-info">
+                <span>个人信息 (点击展开)</span>
+                <span class="toggle-icon">▼</span>
             </div>
-            <div class="info">
-                <label for="lName">Last Name:</label>
-                <input type="text" name="lName" required/>
-            </div>
-            <div class="info">
-                <label for="username">Username:</label>
-                <input type="text" name="username" required/>
+            <div class="info-fields">
+                <div class="info">
+                    <label for="fName">姓:</label>
+                    <input type="text" name="fName" placeholder="输入姓氏" required/>
+                </div>
+                <div class="info">
+                    <label for="lName">名:</label>
+                    <input type="text" name="lName" placeholder="输入名字" required/>
+                </div>
+                <div class="info">
+                    <label for="username">用户名:</label>
+                    <input type="text" name="username" placeholder="输入用户名" required/>
+                </div>
             </div>
         </div>
-        <div class="info">
-            <label for="message">Message:</label>
-            <input type="text" name="message" required/>
+        <div class="message-section">
+            <div class="info message-info">
+                <label for="message">内容:</label>
+                <textarea name="message" placeholder="分享你的想法..." required></textarea>
+            </div>
         </div>
         <div class="info btn-box">
-            <button type="submit">Submit</button>
+            <button type="submit">发布</button>
         </div>        
     </form>
 </div>

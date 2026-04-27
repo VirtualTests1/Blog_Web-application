@@ -1,37 +1,39 @@
-<div id="form-container" class="form-container resizable draggable">
+<div id="form-container" class="form-container resizable">
     <div class="form-header">
         <span>发布新内容</span>
-        <div class="resize-handle"></div>
     </div>
-    <form action="/submit" method="post">
-        <div class="personal-info collapsed" id="personal-info-section">
-            <div class="section-toggle" id="toggle-personal-info">
-                <span>个人信息 (点击展开)</span>
-                <span class="toggle-icon">▼</span>
-            </div>
-            <div class="info-fields">
-                <div class="info">
-                    <label for="fName">姓:</label>
-                    <input type="text" name="fName" placeholder="输入姓氏" required/>
+    <div class="form-content">
+        <form action="/submit" method="post">
+            <div class="personal-info collapsed" id="personal-info-section">
+                <div class="section-toggle" id="toggle-personal-info">
+                    <span>个人信息 (点击展开)</span>
+                    <span class="toggle-icon">▼</span>
                 </div>
-                <div class="info">
-                    <label for="lName">名:</label>
-                    <input type="text" name="lName" placeholder="输入名字" required/>
-                </div>
-                <div class="info">
-                    <label for="username">用户名:</label>
-                    <input type="text" name="username" placeholder="输入用户名" required/>
+                <div class="info-fields">
+                    <div class="info">
+                        <label for="fName">姓:</label>
+                        <input type="text" name="fName" placeholder="输入姓氏" required/>
+                    </div>
+                    <div class="info">
+                        <label for="lName">名:</label>
+                        <input type="text" name="lName" placeholder="输入名字" required/>
+                    </div>
+                    <div class="info">
+                        <label for="username">用户名:</label>
+                        <input type="text" name="username" placeholder="输入用户名" required/>
+                    </div>
                 </div>
             </div>
-        </div>
-        <div class="message-section">
-            <div class="info message-info">
-                <label for="message">内容:</label>
-                <textarea name="message" placeholder="分享你的想法..." required></textarea>
+            <div class="message-section">
+                <div class="info message-info">
+                    <label for="message">内容:</label>
+                    <textarea name="message" placeholder="分享你的想法..." required></textarea>
+                </div>
             </div>
-        </div>
-        <div class="info btn-box">
-            <button type="submit">发布</button>
-        </div>        
-    </form>
+            <div class="info btn-box">
+                <button type="submit">发布</button>
+            </div>        
+        </form>
+    </div>
+    <div class="resize-handle"></div>
 </div>

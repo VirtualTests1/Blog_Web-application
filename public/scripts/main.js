@@ -1,4 +1,18 @@
 document.addEventListener('DOMContentLoaded', function() {
+    // 性能优化：使用 requestIdleCallback 延迟执行非关键初始化
+    if ('requestIdleCallback' in window) {
+        requestIdleCallback(function() {
+            initAllFeatures();
+        }, { timeout: 2000 });
+    } else {
+        setTimeout(initAllFeatures, 100);
+    }
+});
+
+function initAllFeatures() {
+    // 先初始化展开/折叠功能（这是关键功能，需要优先初始化）
+    initToggleFeatures();
+    
     // 初始化表单的拖拽和调整大小
     initFormInteractions();
     
@@ -8,54 +22,58 @@ document.addEventListener('DOMContentLoaded', function() {
     // 初始化滚动效果
     initScrollEffects();
     
-    // 初始化展开/折叠功能
-    initToggleFeatures();
-    
     // 初始化瀑布流布局
     initMasonryLayout();
     
     // 为新添加的卡片添加颜色
     assignCardColors();
-});
+    
+    // 初始化所有卡片的溢出处理
+    initAllCardsOverflow();
+    
+    // 添加窗口大小变化的防抖处理
+    let resizeTimeout;
+    window.addEventListener('resize', function() {
+        if (resizeTimeout) {
+            clearTimeout(resizeTimeout);
+        }
+        resizeTimeout = setTimeout(function() {
+            initMasonryLayout();
+            initAllCardsOverflow();
+        }, 150);
+    });
+}
 
 // 初始化表单交互
 function initFormInteractions() {
     const formContainer = document.getElementById('form-container');
     if (!formContainer) return;
 
-    // 调整大小功能
+    // 调整大小功能 - 只允许从右边和底部调整大小，避免位置移动
     interact('.form-container.resizable')
         .resizable({
-            edges: { left: true, right: true, bottom: true, top: false },
+            edges: { left: false, right: true, bottom: true, top: false },
             listeners: {
                 move(event) {
                     const target = event.target;
-                    let x = (parseFloat(target.getAttribute('data-x')) || 0);
-                    let y = (parseFloat(target.getAttribute('data-y')) || 0);
-
+                    
+                    // 只更新大小，不更新位置
                     target.style.width = event.rect.width + 'px';
                     target.style.height = event.rect.height + 'px';
-
-                    x += event.deltaRect.left;
-                    y += event.deltaRect.top;
-
-                    target.style.webkitTransform = target.style.transform =
-                        'translate(' + x + 'px,' + y + 'px)';
-
-                    target.setAttribute('data-x', x);
-                    target.setAttribute('data-y', y);
+                    
+                    // 不更新位置，这样调整大小时表单位置不会移动
                 }
             },
             modifiers: [
                 interact.modifiers.restrictSize({
-                    min: { width: 300, height: 200 }
+                    min: { width: 400, height: 250 }
                 })
             ],
             inertia: true
         });
 
-    // 拖拽功能 - 限制在首屏内
-    interact('.form-container.draggable')
+    // 拖拽功能 - 只允许在头部区域拖拽，限制在首屏内
+    interact('.form-header')
         .draggable({
             inertia: true,
             modifiers: [
@@ -67,7 +85,10 @@ function initFormInteractions() {
             autoScroll: true,
             listeners: {
                 move(event) {
-                    const target = event.target;
+                    // 拖拽头部，但移动整个表单容器
+                    const target = document.getElementById('form-container');
+                    if (!target) return;
+                    
                     let x = (parseFloat(target.getAttribute('data-x')) || 0) + event.dx;
                     let y = (parseFloat(target.getAttribute('data-y')) || 0) + event.dy;
 
@@ -83,45 +104,38 @@ function initFormInteractions() {
 
 // 初始化卡片交互
 function initCardInteractions() {
-    // 调整大小功能 - 无限制
+    // 调整大小功能 - 只允许从右边和底部调整大小，避免位置移动
     interact('.post-card.resizable')
         .resizable({
-            edges: { left: true, right: true, bottom: true, top: true },
+            edges: { left: false, right: true, bottom: true, top: false },
             listeners: {
                 move(event) {
                     const target = event.target;
-                    let x = (parseFloat(target.getAttribute('data-x')) || 0);
-                    let y = (parseFloat(target.getAttribute('data-y')) || 0);
-
+                    
+                    // 只更新大小，不更新位置
                     target.style.width = event.rect.width + 'px';
                     target.style.height = event.rect.height + 'px';
-
-                    x += event.deltaRect.left;
-                    y += event.deltaRect.top;
-
-                    target.style.webkitTransform = target.style.transform =
-                        'translate(' + x + 'px,' + y + 'px)';
-
-                    target.setAttribute('data-x', x);
-                    target.setAttribute('data-y', y);
+                    
+                    // 调整卡片大小时，更新内容区域的溢出处理
+                    updateCardContentOverflow(target);
                     
                     // 重新布局瀑布流
-                    setTimeout(initMasonryLayout, 100);
+                    setTimeout(initMasonryLayout, 50);
                 }
             },
             modifiers: [
                 interact.modifiers.restrictSize({
-                    min: { width: 200, height: 100 }
+                    min: { width: 250, height: 150 }
                 })
             ],
             inertia: true
         });
 
-    // 拖拽排序功能 - 无限制跨区，有吸附效果
+    // 拖拽排序功能 - 只允许在卡片头部拖拽，无限制跨区，有吸附效果
     const postsContainer = document.getElementById('posts-container');
     if (!postsContainer) return;
 
-    interact('.post-card.draggable')
+    interact('.card-header')
         .draggable({
             inertia: true,
             modifiers: [
@@ -140,10 +154,19 @@ function initCardInteractions() {
             autoScroll: true,
             listeners: {
                 start(event) {
-                    event.target.classList.add('dragging');
+                    // 找到对应的卡片元素并添加拖拽类
+                    const cardHeader = event.target;
+                    const postCard = cardHeader.closest('.post-card');
+                    if (postCard) {
+                        postCard.classList.add('dragging');
+                    }
                 },
                 move(event) {
-                    const target = event.target;
+                    // 拖拽头部，但移动整个卡片
+                    const cardHeader = event.target;
+                    const target = cardHeader.closest('.post-card');
+                    if (!target) return;
+                    
                     let x = (parseFloat(target.getAttribute('data-x')) || 0) + event.dx;
                     let y = (parseFloat(target.getAttribute('data-y')) || 0) + event.dy;
 
@@ -154,10 +177,15 @@ function initCardInteractions() {
                     target.setAttribute('data-y', y);
                     
                     // 检测碰撞并交换位置
-                    checkAndSwapCards(event);
+                    checkAndSwapCards(event, target);
                 },
                 end(event) {
-                    event.target.classList.remove('dragging');
+                    // 移除拖拽类
+                    const cardHeader = event.target;
+                    const postCard = cardHeader.closest('.post-card');
+                    if (postCard) {
+                        postCard.classList.remove('dragging');
+                    }
                     // 重新布局瀑布流
                     setTimeout(initMasonryLayout, 100);
                 }
@@ -166,8 +194,9 @@ function initCardInteractions() {
 }
 
 // 检查并交换卡片位置
-function checkAndSwapCards(event) {
-    const draggingCard = event.target;
+function checkAndSwapCards(event, draggingCard) {
+    if (!draggingCard) return;
+    
     const allCards = document.querySelectorAll('.post-card:not(.dragging)');
     
     const draggingRect = draggingCard.getBoundingClientRect();
@@ -206,32 +235,60 @@ function initScrollEffects() {
     
     if (!formContainer || !floatingForm) return;
     
-    // 克隆表单到悬浮栏
-    const formClone = formContainer.cloneNode(true);
-    formClone.id = 'floating-form-content';
-    formClone.classList.add('floating-form-content');
-    floatingForm.appendChild(formClone);
+    // 检查是否已经克隆过表单（避免重复克隆）
+    let formClone = document.getElementById('floating-form-content');
+    if (!formClone) {
+        // 克隆表单到悬浮栏
+        formClone = formContainer.cloneNode(true);
+        formClone.id = 'floating-form-content';
+        formClone.classList.add('floating-form-content');
+        
+        // 移除克隆元素中的ID（避免ID重复）
+        const elementsWithId = formClone.querySelectorAll('[id]');
+        elementsWithId.forEach(function(el) {
+            // 为克隆的元素添加前缀，避免ID重复
+            const originalId = el.id;
+            el.id = 'floating-' + originalId;
+            // 同时更新相关的 for 属性
+            if (el.tagName === 'LABEL' && el.getAttribute('for')) {
+                el.setAttribute('for', 'floating-' + el.getAttribute('for'));
+            }
+            // 移除拖拽相关的类和属性，避免冲突
+            el.classList.remove('draggable', 'resizable');
+            el.removeAttribute('data-x');
+            el.removeAttribute('data-y');
+            el.style.transform = 'none';
+        });
+        
+        floatingForm.appendChild(formClone);
+        
+        // 为克隆的表单初始化展开/折叠功能
+        initFloatingFormToggle(formClone);
+    }
     
     // 隐藏克隆的表单中的个人信息部分（默认）
-    const floatingPersonalInfo = formClone.querySelector('#personal-info-section');
+    const floatingPersonalInfo = formClone.querySelector('#floating-personal-info-section');
     if (floatingPersonalInfo) {
         floatingPersonalInfo.classList.add('collapsed');
     }
     
     // 为悬浮表单添加展开按钮功能
     const expandBtn = document.getElementById('expand-form');
-    if (expandBtn) {
-        expandBtn.addEventListener('click', function() {
+    if (expandBtn && !expandBtn._hasClickListener) {
+        expandBtn._hasClickListener = true;
+        expandBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
             floatingForm.classList.toggle('expanded');
             this.textContent = floatingForm.classList.contains('expanded') ? '收起' : '展开';
         });
     }
     
-    // 滚动监听
+    // 滚动监听 - 使用防抖优化
     let lastScrollTop = 0;
     let isFormVisible = true;
+    let scrollTimeout;
     
-    window.addEventListener('scroll', function() {
+    function handleScroll() {
         const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
         const formTop = formContainer.offsetTop;
         const formHeight = formContainer.offsetHeight;
@@ -240,35 +297,202 @@ function initScrollEffects() {
         if (scrollTop > formTop + formHeight && isFormVisible) {
             // 滚动出首屏，显示悬浮栏
             formContainer.style.opacity = '0';
+            formContainer.style.pointerEvents = 'none';
             floatingForm.classList.remove('hidden');
             floatingForm.classList.add('slide-down');
             isFormVisible = false;
         } else if (scrollTop <= formTop && !isFormVisible) {
             // 滚回首屏，隐藏悬浮栏
             formContainer.style.opacity = '1';
+            formContainer.style.pointerEvents = 'auto';
             floatingForm.classList.add('hidden');
             floatingForm.classList.remove('slide-down');
             isFormVisible = true;
         }
         
         lastScrollTop = scrollTop;
-    });
+    }
+    
+    // 使用被动监听器提高滚动性能
+    window.addEventListener('scroll', function() {
+        if (scrollTimeout) {
+            clearTimeout(scrollTimeout);
+        }
+        scrollTimeout = setTimeout(handleScroll, 16); // ~60fps
+    }, { passive: true });
 }
 
-// 初始化展开/折叠功能
-function initToggleFeatures() {
-    const toggleBtn = document.getElementById('toggle-personal-info');
-    const personalInfoSection = document.getElementById('personal-info-section');
+// 为克隆的悬浮表单初始化展开/折叠功能
+function initFloatingFormToggle(formClone) {
+    if (!formClone) return;
     
-    if (toggleBtn && personalInfoSection) {
-        toggleBtn.addEventListener('click', function() {
+    const toggleBtn = formClone.querySelector('#floating-toggle-personal-info');
+    const personalInfoSection = formClone.querySelector('#floating-personal-info-section');
+    
+    if (toggleBtn && personalInfoSection && !toggleBtn._hasClickListener) {
+        toggleBtn._hasClickListener = true;
+        toggleBtn.addEventListener('click', function(e) {
+            // 阻止事件冒泡，防止触发拖拽
+            e.stopPropagation();
+            
             personalInfoSection.classList.toggle('collapsed');
             const toggleIcon = this.querySelector('.toggle-icon');
             if (toggleIcon) {
                 toggleIcon.textContent = personalInfoSection.classList.contains('collapsed') ? '▼' : '▲';
             }
         });
+        
+        // 为输入框添加点击事件，防止触发拖拽
+        const inputs = personalInfoSection.querySelectorAll('input, textarea, button');
+        inputs.forEach(function(input) {
+            input.addEventListener('click', function(e) {
+                e.stopPropagation();
+            });
+            input.addEventListener('mousedown', function(e) {
+                e.stopPropagation();
+            });
+        });
     }
+}
+
+// 初始化展开/折叠功能 - 修复版本
+function initToggleFeatures() {
+    // 为主表单初始化展开/折叠功能
+    const toggleBtn = document.getElementById('toggle-personal-info');
+    const personalInfoSection = document.getElementById('personal-info-section');
+    
+    if (toggleBtn && personalInfoSection && !toggleBtn._hasClickListener) {
+        toggleBtn._hasClickListener = true;
+        toggleBtn.addEventListener('click', function(e) {
+            // 阻止事件冒泡，防止触发拖拽
+            e.stopPropagation();
+            e.preventDefault();
+            
+            personalInfoSection.classList.toggle('collapsed');
+            const toggleIcon = this.querySelector('.toggle-icon');
+            if (toggleIcon) {
+                toggleIcon.textContent = personalInfoSection.classList.contains('collapsed') ? '▼' : '▲';
+            }
+        });
+        
+        // 为输入框和按钮添加点击事件，防止触发拖拽
+        const inputs = personalInfoSection.querySelectorAll('input, textarea, button, label');
+        inputs.forEach(function(input) {
+            if (!input._hasClickListener) {
+                input._hasClickListener = true;
+                input.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                });
+                input.addEventListener('mousedown', function(e) {
+                    e.stopPropagation();
+                });
+                input.addEventListener('focus', function(e) {
+                    e.stopPropagation();
+                });
+            }
+        });
+    }
+    
+    // 为表单内容区域添加阻止事件冒泡
+    const formContent = document.querySelector('.form-content');
+    if (formContent && !formContent._hasClickListener) {
+        formContent._hasClickListener = true;
+        formContent.addEventListener('click', function(e) {
+            e.stopPropagation();
+        });
+        formContent.addEventListener('mousedown', function(e) {
+            e.stopPropagation();
+        });
+    }
+}
+
+// 更新卡片内容溢出处理
+function updateCardContentOverflow(card) {
+    if (!card) return;
+    
+    const messageText = card.querySelector('.message-text');
+    const userName = card.querySelector('.user-name');
+    const userUsername = card.querySelector('.user-username');
+    const timestamp = card.querySelector('.timestamp');
+    const cardFooter = card.querySelector('.card-footer');
+    
+    // 检查卡片尺寸
+    const cardWidth = card.offsetWidth;
+    const cardHeight = card.offsetHeight;
+    
+    // 根据卡片尺寸动态调整样式
+    if (messageText) {
+        if (cardWidth < 350 || cardHeight < 200) {
+            // 小尺寸：使用省略号
+            messageText.classList.add('text-ellipsis');
+            messageText.style.display = '-webkit-box';
+            messageText.style.webkitLineClamp = '2';
+            messageText.style.webkitBoxOrient = 'vertical';
+            messageText.style.overflow = 'hidden';
+            messageText.style.textOverflow = 'ellipsis';
+        } else {
+            // 正常尺寸：显示全部
+            messageText.classList.remove('text-ellipsis');
+            messageText.style.display = 'block';
+            messageText.style.webkitLineClamp = 'initial';
+            messageText.style.overflow = 'visible';
+        }
+    }
+    
+    // 处理用户名
+    if (userName) {
+        if (cardWidth < 320) {
+            userName.classList.add('text-ellipsis-single');
+            userName.style.maxWidth = '100px';
+        } else if (cardWidth < 400) {
+            userName.classList.add('text-ellipsis-single');
+            userName.style.maxWidth = '150px';
+        } else {
+            userName.classList.remove('text-ellipsis-single');
+            userName.style.maxWidth = '200px';
+        }
+    }
+    
+    // 处理用户@名
+    if (userUsername) {
+        if (cardWidth < 350) {
+            userUsername.classList.add('text-ellipsis-single');
+            userUsername.style.maxWidth = '80px';
+        } else {
+            userUsername.classList.remove('text-ellipsis-single');
+            userUsername.style.maxWidth = '150px';
+        }
+    }
+    
+    // 处理时间戳
+    if (timestamp && cardFooter) {
+        if (cardWidth < 380) {
+            timestamp.style.display = 'none';
+        } else {
+            timestamp.style.display = 'inline';
+        }
+    }
+    
+    // 处理卡片底部按钮
+    if (cardFooter) {
+        if (cardWidth < 320) {
+            cardFooter.style.flexDirection = 'column';
+            cardFooter.style.alignItems = 'flex-start';
+            cardFooter.style.gap = '10px';
+        } else {
+            cardFooter.style.flexDirection = 'row';
+            cardFooter.style.alignItems = 'center';
+            cardFooter.style.gap = '10px';
+        }
+    }
+}
+
+// 为所有卡片添加溢出处理
+function initAllCardsOverflow() {
+    const cards = document.querySelectorAll('.post-card');
+    cards.forEach(function(card) {
+        updateCardContentOverflow(card);
+    });
 }
 
 // 初始化瀑布流布局
@@ -287,24 +511,33 @@ function initMasonryLayout() {
     // 初始化列高度
     const columnHeights = new Array(columns).fill(0);
     
-    // 定位每个项目
-    items.forEach(item => {
-        // 找到最短的列
-        let minHeight = Math.min(...columnHeights);
-        let minColumn = columnHeights.indexOf(minHeight);
+    // 使用 requestAnimationFrame 优化布局性能
+    requestAnimationFrame(function() {
+        // 定位每个项目
+        items.forEach(function(item) {
+            // 找到最短的列
+            let minHeight = Math.min(...columnHeights);
+            let minColumn = columnHeights.indexOf(minHeight);
+            
+            // 设置位置
+            const left = minColumn * itemWidth;
+            item.style.position = 'absolute';
+            item.style.left = `${left}px`;
+            item.style.top = `${minHeight}px`;
+            
+            // 更新列高度
+            columnHeights[minColumn] += item.offsetHeight + 20; // 加上间距
+            
+            // 更新卡片内容溢出处理
+            const card = item.querySelector('.post-card');
+            if (card) {
+                updateCardContentOverflow(card);
+            }
+        });
         
-        // 设置位置
-        const left = minColumn * itemWidth;
-        item.style.position = 'absolute';
-        item.style.left = `${left}px`;
-        item.style.top = `${minHeight}px`;
-        
-        // 更新列高度
-        columnHeights[minColumn] += item.offsetHeight + 20; // 加上间距
+        // 设置容器高度
+        container.style.height = `${Math.max(...columnHeights)}px`;
     });
-    
-    // 设置容器高度
-    container.style.height = `${Math.max(...columnHeights)}px`;
 }
 
 // 为卡片分配颜色
@@ -321,7 +554,7 @@ function assignCardColors() {
         { bg: '#E5E5FF', border: '#B3B3FF' }
     ];
     
-    cards.forEach((card, index) => {
+    cards.forEach(function(card, index) {
         const colorIndex = index % colors.length;
         const color = colors[colorIndex];
         
@@ -336,12 +569,9 @@ function assignCardColors() {
     });
 }
 
-// 窗口大小改变时重新布局
-window.addEventListener('resize', function() {
-    initMasonryLayout();
-});
-
-// 页面加载完成后延迟执行瀑布流布局（确保样式已应用）
+// 页面加载完成后初始化卡片溢出处理
 window.addEventListener('load', function() {
-    setTimeout(initMasonryLayout, 100);
+    setTimeout(function() {
+        initAllCardsOverflow();
+    }, 200);
 });

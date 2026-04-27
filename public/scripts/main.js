@@ -31,6 +31,12 @@ function initAllFeatures() {
     // 初始化所有卡片的溢出处理
     initAllCardsOverflow();
     
+    // 初始化表单大小监听（用于收起标题）
+    initFormResizeObserver();
+    
+    // 初始化编辑功能
+    initEditFeature();
+    
     // 添加窗口大小变化的防抖处理
     let resizeTimeout;
     window.addEventListener('resize', function() {
@@ -42,6 +48,42 @@ function initAllFeatures() {
             initAllCardsOverflow();
         }, 150);
     });
+}
+
+// 初始化表单大小监听，用于收起标题
+function initFormResizeObserver() {
+    const formContainer = document.getElementById('form-container');
+    if (!formContainer) return;
+    
+    // 检查表单大小并更新标题可见性
+    function checkFormSize() {
+        const formWidth = formContainer.offsetWidth;
+        const formHeader = formContainer.querySelector('.form-header');
+        const formHeaderSpan = formHeader ? formHeader.querySelector('span') : null;
+        
+        if (formHeaderSpan) {
+            if (formWidth < 500) {
+                // 小尺寸：隐藏标题，减少padding
+                formHeaderSpan.style.display = 'none';
+                formHeader.style.padding = '10px 20px 5px 20px';
+            } else {
+                // 正常尺寸：显示标题
+                formHeaderSpan.style.display = 'block';
+                formHeader.style.padding = '20px 25px 15px 25px';
+            }
+        }
+    }
+    
+    // 初始检查
+    checkFormSize();
+    
+    // 使用 ResizeObserver 监听大小变化
+    if ('ResizeObserver' in window) {
+        const observer = new ResizeObserver(function() {
+            checkFormSize();
+        });
+        observer.observe(formContainer);
+    }
 }
 
 // 初始化表单交互
@@ -102,9 +144,9 @@ function initFormInteractions() {
         });
 }
 
-// 初始化卡片交互
+// 初始化卡片交互 - 修复版本
 function initCardInteractions() {
-    // 调整大小功能 - 只允许从右边和底部调整大小，避免位置移动
+    // 调整大小功能 - 只允许从右边和底部调整大小
     interact('.post-card.resizable')
         .resizable({
             edges: { left: false, right: true, bottom: true, top: false },
@@ -112,7 +154,7 @@ function initCardInteractions() {
                 move(event) {
                     const target = event.target;
                     
-                    // 只更新大小，不更新位置
+                    // 只更新卡片大小
                     target.style.width = event.rect.width + 'px';
                     target.style.height = event.rect.height + 'px';
                     
@@ -131,10 +173,8 @@ function initCardInteractions() {
             inertia: true
         });
 
-    // 拖拽排序功能 - 只允许在卡片头部拖拽，无限制跨区，有吸附效果
-    const postsContainer = document.getElementById('posts-container');
-    if (!postsContainer) return;
-
+    // 拖拽排序功能 - 只允许在卡片头部拖拽
+    // 关键修复：拖拽的是整个 masonry-item，而不是 post-card
     interact('.card-header')
         .draggable({
             inertia: true,
@@ -154,48 +194,63 @@ function initCardInteractions() {
             autoScroll: true,
             listeners: {
                 start(event) {
-                    // 找到对应的卡片元素并添加拖拽类
+                    // 找到对应的 masonry-item 元素并添加拖拽类
                     const cardHeader = event.target;
+                    const masonryItem = cardHeader.closest('.masonry-item');
                     const postCard = cardHeader.closest('.post-card');
+                    
                     if (postCard) {
                         postCard.classList.add('dragging');
                     }
+                    
+                    // 记录原始位置，用于重置
+                    if (masonryItem) {
+                        masonryItem._originalTop = masonryItem.style.top;
+                        masonryItem._originalLeft = masonryItem.style.left;
+                    }
                 },
                 move(event) {
-                    // 拖拽头部，但移动整个卡片
+                    // 拖拽头部，但移动整个 masonry-item
                     const cardHeader = event.target;
-                    const target = cardHeader.closest('.post-card');
-                    if (!target) return;
+                    const masonryItem = cardHeader.closest('.masonry-item');
                     
-                    let x = (parseFloat(target.getAttribute('data-x')) || 0) + event.dx;
-                    let y = (parseFloat(target.getAttribute('data-y')) || 0) + event.dy;
-
-                    target.style.webkitTransform = target.style.transform =
-                        'translate(' + x + 'px, ' + y + 'px)';
-
-                    target.setAttribute('data-x', x);
-                    target.setAttribute('data-y', y);
+                    if (!masonryItem) return;
+                    
+                    // 计算新位置（基于原始位置的偏移）
+                    // 注意：这里我们直接修改 top 和 left，而不是使用 transform
+                    // 因为 masonry-item 已经是 position: absolute 定位了
+                    
+                    // 获取当前位置
+                    const currentTop = parseFloat(masonryItem.style.top) || 0;
+                    const currentLeft = parseFloat(masonryItem.style.left) || 0;
+                    
+                    // 更新位置
+                    masonryItem.style.top = (currentTop + event.dy) + 'px';
+                    masonryItem.style.left = (currentLeft + event.dx) + 'px';
                     
                     // 检测碰撞并交换位置
-                    checkAndSwapCards(event, target);
+                    const postCard = cardHeader.closest('.post-card');
+                    checkAndSwapCards(event, postCard, masonryItem);
                 },
                 end(event) {
                     // 移除拖拽类
                     const cardHeader = event.target;
                     const postCard = cardHeader.closest('.post-card');
+                    
                     if (postCard) {
                         postCard.classList.remove('dragging');
                     }
-                    // 重新布局瀑布流
+                    
+                    // 重新布局瀑布流（这会重置所有 masonry-item 的位置）
                     setTimeout(initMasonryLayout, 100);
                 }
             }
         });
 }
 
-// 检查并交换卡片位置
-function checkAndSwapCards(event, draggingCard) {
-    if (!draggingCard) return;
+// 检查并交换卡片位置 - 修复版本
+function checkAndSwapCards(event, draggingCard, draggingMasonryItem) {
+    if (!draggingCard || !draggingMasonryItem) return;
     
     const allCards = document.querySelectorAll('.post-card:not(.dragging)');
     
@@ -211,20 +266,68 @@ function checkAndSwapCards(event, draggingCard) {
             draggingCenterY >= cardRect.top && 
             draggingCenterY <= cardRect.bottom) {
             
-            // 交换DOM位置
+            // 交换 masonry-item 的内容
             const parent1 = draggingCard.parentElement;
             const parent2 = card.parentElement;
             
             if (parent1 !== parent2) {
-                const nextSibling1 = draggingCard.nextSibling;
-                const nextSibling2 = card.nextSibling;
+                // 获取两个 masonry-item
+                const item1 = draggingCard.closest('.masonry-item');
+                const item2 = card.closest('.masonry-item');
                 
-                parent1.insertBefore(card, nextSibling1);
-                parent2.insertBefore(draggingCard, nextSibling2);
+                if (item1 && item2) {
+                    // 保存两个 masonry-item 的内容
+                    const content1 = item1.innerHTML;
+                    const content2 = item2.innerHTML;
+                    
+                    // 交换内容
+                    item1.innerHTML = content2;
+                    item2.innerHTML = content1;
+                    
+                    // 重新初始化新内容的事件监听器
+                    reInitCardInteractions(item1);
+                    reInitCardInteractions(item2);
+                }
             }
             
             break;
         }
+    }
+}
+
+// 重新初始化单个卡片的交互
+function reInitCardInteractions(container) {
+    if (!container) return;
+    
+    // 重新初始化编辑按钮
+    const editBtn = container.querySelector('.edit-btn');
+    if (editBtn) {
+        // 移除旧的事件监听器（通过克隆元素）
+        const newEditBtn = editBtn.cloneNode(true);
+        editBtn.parentNode.replaceChild(newEditBtn, editBtn);
+        
+        // 添加新的事件监听器
+        newEditBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            
+            // 获取卡片ID
+            const postCard = this.closest('.post-card');
+            if (postCard) {
+                const postId = postCard.getAttribute('data-post-id');
+                if (postId) {
+                    startInlineEdit(postId, postCard);
+                }
+            }
+        });
+    }
+    
+    // 重新初始化删除按钮
+    const deleteForm = container.querySelector('form[action="/delete"]');
+    if (deleteForm) {
+        deleteForm.addEventListener('submit', function(e) {
+            // 可以在这里添加确认对话框
+        });
     }
 }
 
@@ -404,6 +507,219 @@ function initToggleFeatures() {
             e.stopPropagation();
         });
     }
+}
+
+// 初始化编辑功能
+function initEditFeature() {
+    // 为所有编辑按钮添加点击事件
+    const editButtons = document.querySelectorAll('.edit-btn');
+    
+    editButtons.forEach(function(btn) {
+        if (!btn._hasEditListener) {
+            btn._hasEditListener = true;
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                
+                // 获取卡片ID
+                const postCard = this.closest('.post-card');
+                if (postCard) {
+                    const postId = postCard.getAttribute('data-post-id');
+                    if (postId) {
+                        startInlineEdit(postId, postCard);
+                    }
+                }
+            });
+        }
+    });
+}
+
+// 开始内联编辑
+function startInlineEdit(postId, postCard) {
+    if (!postId || !postCard) return;
+    
+    // 保存原始内容
+    postCard._originalContent = postCard.innerHTML;
+    
+    // 创建编辑表单
+    const editForm = document.createElement('form');
+    editForm.className = 'inline-edit-form';
+    editForm.setAttribute('data-post-id', postId);
+    
+    // 添加隐藏的ID字段
+    const idInput = document.createElement('input');
+    idInput.type = 'hidden';
+    idInput.name = 'id';
+    idInput.value = postId;
+    editForm.appendChild(idInput);
+    
+    // 添加编辑字段容器
+    const editContainer = document.createElement('div');
+    editContainer.className = 'edit-container';
+    
+    // 添加个人信息编辑区域
+    const personalInfoDiv = document.createElement('div');
+    personalInfoDiv.className = 'edit-personal-info';
+    personalInfoDiv.innerHTML = `
+        <div class="edit-section-title">个人信息</div>
+        <div class="edit-fields">
+            <div class="edit-field">
+                <label>姓:</label>
+                <input type="text" name="fName" required placeholder="输入姓氏">
+            </div>
+            <div class="edit-field">
+                <label>名:</label>
+                <input type="text" name="lName" required placeholder="输入名字">
+            </div>
+            <div class="edit-field">
+                <label>用户名:</label>
+                <input type="text" name="username" required placeholder="输入用户名">
+            </div>
+        </div>
+    `;
+    editContainer.appendChild(personalInfoDiv);
+    
+    // 添加内容编辑区域
+    const messageDiv = document.createElement('div');
+    messageDiv.className = 'edit-message';
+    messageDiv.innerHTML = `
+        <div class="edit-section-title">内容</div>
+        <div class="edit-field">
+            <textarea name="message" required placeholder="编辑内容..." rows="4"></textarea>
+        </div>
+    `;
+    editContainer.appendChild(messageDiv);
+    
+    // 添加按钮区域
+    const btnDiv = document.createElement('div');
+    btnDiv.className = 'edit-buttons';
+    btnDiv.innerHTML = `
+        <button type="submit" class="save-btn">保存</button>
+        <button type="button" class="cancel-btn">取消</button>
+    `;
+    editContainer.appendChild(btnDiv);
+    
+    editForm.appendChild(editContainer);
+    
+    // 清空卡片并添加编辑表单
+    postCard.innerHTML = '';
+    postCard.appendChild(editForm);
+    
+    // 预填充表单数据（通过获取数据或从DOM解析）
+    // 这里我们需要从服务器获取数据，或者从原始内容解析
+    // 为了简单起见，我们先获取原始内容中的数据
+    fillEditFormWithData(postCard._originalContent, editForm);
+    
+    // 添加取消按钮事件
+    const cancelBtn = editForm.querySelector('.cancel-btn');
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            cancelInlineEdit(postCard);
+        });
+    }
+    
+    // 添加表单提交事件
+    editForm.addEventListener('submit', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        submitInlineEdit(this, postCard);
+    });
+    
+    // 为编辑表单中的所有元素添加阻止事件冒泡
+    const allElements = editForm.querySelectorAll('*');
+    allElements.forEach(function(el) {
+        el.addEventListener('click', function(e) {
+            e.stopPropagation();
+        });
+        el.addEventListener('mousedown', function(e) {
+            e.stopPropagation();
+        });
+    });
+}
+
+// 从原始内容解析并填充编辑表单
+function fillEditFormWithData(originalContent, editForm) {
+    // 创建临时元素来解析原始内容
+    const tempDiv = document.createElement('div');
+    tempDiv.innerHTML = originalContent;
+    
+    // 解析用户信息
+    const userNameEl = tempDiv.querySelector('.user-name');
+    const userUsernameEl = tempDiv.querySelector('.user-username');
+    
+    if (userNameEl) {
+        const fullName = userNameEl.textContent.trim();
+        const nameParts = fullName.split(' ');
+        if (nameParts.length >= 2) {
+            const fNameInput = editForm.querySelector('input[name="fName"]');
+            const lNameInput = editForm.querySelector('input[name="lName"]');
+            if (fNameInput) fNameInput.value = nameParts[0];
+            if (lNameInput) lNameInput.value = nameParts.slice(1).join(' ');
+        }
+    }
+    
+    if (userUsernameEl) {
+        const username = userUsernameEl.textContent.trim().replace('@', '');
+        const usernameInput = editForm.querySelector('input[name="username"]');
+        if (usernameInput) usernameInput.value = username;
+    }
+    
+    // 解析消息内容
+    const messageEl = tempDiv.querySelector('.message-text');
+    if (messageEl) {
+        const message = messageEl.textContent.trim();
+        const messageTextarea = editForm.querySelector('textarea[name="message"]');
+        if (messageTextarea) messageTextarea.value = message;
+    }
+}
+
+// 取消内联编辑
+function cancelInlineEdit(postCard) {
+    if (!postCard || !postCard._originalContent) return;
+    
+    // 恢复原始内容
+    postCard.innerHTML = postCard._originalContent;
+    
+    // 重新初始化事件监听器
+    reInitCardInteractions(postCard);
+}
+
+// 提交内联编辑
+function submitInlineEdit(editForm, postCard) {
+    if (!editForm || !postCard) return;
+    
+    // 获取表单数据
+    const formData = new FormData(editForm);
+    const postId = editForm.getAttribute('data-post-id');
+    
+    // 转换为URL编码的表单数据
+    const urlEncodedData = new URLSearchParams(formData).toString();
+    
+    // 发送POST请求到 /update
+    fetch('/update', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/x-www-form-urlencoded'
+        },
+        body: urlEncodedData
+    })
+    .then(function(response) {
+        // 检查响应状态
+        if (response.ok) {
+            // 刷新页面以显示更新后的内容
+            // 或者我们可以尝试更新DOM而不刷新
+            window.location.reload();
+        } else {
+            throw new Error('更新失败');
+        }
+    })
+    .catch(function(error) {
+        console.error('编辑提交错误:', error);
+        alert('更新失败，请重试');
+        cancelInlineEdit(postCard);
+    });
 }
 
 // 更新卡片内容溢出处理

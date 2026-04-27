@@ -3,7 +3,7 @@ import bodyParser from "body-parser";
 import { v4 as uuidv4 } from 'uuid';
 
 const app=express();
-const port =3000;
+const port =3001;
 let postList=[];
 
 app.use(express.static("public"));
@@ -11,7 +11,6 @@ app.use(express.static("public"));
 app.use(bodyParser.urlencoded({extended:true}));
 
 app.get("/",(req,res)=>{
-    postList=[];
     res.render("index.ejs",{posts:postList});
 });
 
